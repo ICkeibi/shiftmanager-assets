@@ -3874,7 +3874,8 @@
           '<div class="blx-cnt"><span class="d"><i>' + IC.sun + '</i>日勤 <b>' + N(c).day + '人</b></span><span class="n"><i>' + IC.moon + '</i>夜勤 <b>' + N(c).night + '人</b></span><span>現場 <b>' + c.sites.length + '</b></span></div>' +
           '<table class="blx-sites"><thead><tr><th>現場名</th><th class="num">日勤</th><th class="num">夜勤</th><th class="num">金額</th></tr></thead><tbody>' + srows + '</tbody></table>' +
           (c.sites[0] && c.sites[0].lines ? '<div class="blx-cobtns"><button class="btn main noprint blx-inv" data-inv="' + ci + '">' + IC.docs + ' 請求書・出面表</button>' +
-            '<button class="btn noprint blx-see" data-see="' + ci + '">' + IC.eye + ' 画面で見る</button></div>' : '') +
+            '<button class="btn noprint blx-see" data-see="' + ci + '">' + IC.eye + ' 画面で見る</button>' +
+            '<button class="btn noprint blx-est" data-est="' + ci + '">見積書</button></div>' : '') +
           '</div>';
       }).join('');
       var calOnlyNote = CAL && r.cal.only && r.cal.only.length ? '<div class="blx-hint">' + esc(r.cal.label) + ' に出勤があるのに、今回の請求の期間に入っていない会社：' +
@@ -3917,6 +3918,16 @@
         b.addEventListener('click', function () { var ci = Number(b.getAttribute('data-see')); invView([ci], 'dz', r.companies[ci].name + '　出面表・請求書'); });
       });
       if ($('invAll')) $('invAll').addEventListener('click', function () { invPrintAll(); });
+      // 見積書：日付（はじめは今日）を確かめてから、印刷の形で出す（2026-12-02）
+      Array.prototype.forEach.call(document.querySelectorAll('#blBody button[data-est]'), function (b) {
+        b.addEventListener('click', function () {
+          var ci = Number(b.getAttribute('data-est')), t = new Date();
+          var d = prompt('見積書の日付', '令和' + (t.getFullYear() - 2018) + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日');
+          if (d === null) return;
+          EST_DATE = String(d).trim();
+          docView({ title: r.companies[ci].name + '　見積書', mode: 'est', modes: [['est', '見積書']], build: function () { return invBuild([ci], 'est'); } });
+        });
+      });
       Array.prototype.forEach.call(document.querySelectorAll('#blBody button[data-inv]'), function (b) {
         b.addEventListener('click', function () { invEdit(Number(b.getAttribute('data-inv'))); });
       });
@@ -3948,10 +3959,11 @@
     //  ・工事件名・施工場所・工期・工事概要・宛名は「請求書の項目」シート。ここで直して「保存」すると次の月も同じものが出る
     //  ・会社の情報（認定番号・登録番号・住所・電話・振込先）は、この画面（公開されている）には書かない。
     //    ログインしたあと、請求額といっしょに Apps Script（請求額.gs の BL_CO）から受け取る
-    var INV_CO = { licence: '', reg: '', zip: '', addr: '', tel: '', fax: '', bank: '', acType: '', acNo: '', acName: '' };
+    var INV_CO = { ceo: '小澤 真奈美', licence: '', reg: '', zip: '', addr: '', tel: '', fax: '', bank: '', acType: '', acNo: '', acName: '' };
     function invSetCo(co) { if (co && typeof co === 'object') Object.keys(INV_CO).forEach(function (k) { if (co[k] != null) INV_CO[k] = String(co[k]); }); }
     var INV_NOTES = ['※残業時間が４時間を超過する場合は当該の日勤・夜勤をご請求申し上げます。',
-      '※上番後中止の場合、もしくは前日の連絡がなく中止の場合は半日分の請求', '　 といたします。', '※福利厚生を含む。'];
+      '※上番後中止の場合、もしくは前日の連絡がなく中止の場合は半日分の請求', '　 といたします。', '※福利厚生を含む。', '※支払条件　末日締め翌末日払い'];
+    var EST_DATE = '';   // 見積書の日付（「見積書」を押したときに決める）
     // 宛名：「請求書の項目」G列 → 「請求単価」N列 → A列（(株)は株式会社に）
     function invAtena(c, meta) {
       if (meta && meta.atena) return meta.atena;
@@ -4506,23 +4518,30 @@
       cis.forEach(function (ci) {
         var c = BL.data.companies[ci];
         // 出面表の形が S2 の会社は、得意先ごとに請求書・出面表を1枚にまとめる（例：グランツ → 大峰建設・あすか創建・中央工業の3組。2026-11-24）
-        invGroups(c, ci).forEach(function (gp) {
+        var est = mode === 'est', grs = invGroups(c, ci);
+        (est ? grs.slice(0, 1) : grs).forEach(function (gp) {
           var s = gp.s, m = gp.m, rows = invRows(c, s);
+          // 見積書の表：日勤・日勤残業(1時間)・夜勤・夜勤残業(1時間)・2級資格。単価は請求単価シート（残業は30分の単価×2）。数量は空欄、金額は0
+          if (est) {
+            var rt = c.rates || {};
+            rows = [['日勤(1人毎)', rt.day], ['日勤残業(1時間毎)', (rt.otDay || 0) * 2], ['夜勤(1人毎)', rt.night], ['夜勤残業(1時間毎)', (rt.otNight || 0) * 2], ['2級資格', rt.qual]]
+              .map(function (x) { return { name: x[0], unit: Number(x[1]) || 0, qty: '', yen: 0 }; });
+          }
           if (mode === 'dz') { pages += dzPage(c, s, m); labels.push(c.name + '｜' + s.name + '｜出面表'); return; }
-          labels.push(c.name + '｜' + s.name + '｜請求書');
+          labels.push(c.name + '｜' + (est ? '見積書' : s.name + '｜請求書'));
           if (mode === 'both') labels.push(c.name + '｜' + s.name + '｜出面表');
           var sub = rows.reduce(function (t, x) { return t + x.yen; }, 0), tax = Math.floor(sub * 0.1), all = sub + tax;
           var G = xlGrid(XL_INV), o = '', f = G.fz;
           // 列：A0 B1 C2 D3 E4 F5 G6 H7 I8 J9 K10 L11 M12 N13（行は0から：1行目＝0）
-          o += G.cell(1, 13, 0, 1, '<span class="ttl">御　　請　　求　　書</span>', 'c', 'c', 'font-size:' + f(24) + ';font-weight:bold;letter-spacing:.036em');
-          o += G.cell(12, 13, 1, 2, esc(invDate(c)), 'r', 'c', 'font-size:' + f(14) + ';padding-right:4.1pt');
+          o += G.cell(1, 13, 0, 1, '<span class="ttl">' + (est ? '御　　見　　積　　書' : '御　　請　　求　　書') + '</span>', 'c', 'c', 'font-size:' + f(24) + ';font-weight:bold;letter-spacing:.036em');
+          o += G.cell(12, 13, 1, 2, esc(est ? EST_DATE : invDate(c)), 'r', 'c', 'font-size:' + f(14) + ';padding-right:14pt');
           o += G.cell(1, 4, 2, 3, esc(m.atena || invAtena(c, null)), 'c', 'c', 'font-size:' + f(18) + ';font-weight:bold');
           o += G.cell(4, 6, 2, 3, '御中', 'l', 'c', 'font-size:' + f(18) + ';font-weight:bold');
           o += G.h(3, 1, 5, 0.9);
-          o += G.cell(1, 6, 4, 5, '下記の通り請求申し上げます。', 'l', 'c', 'font-size:' + f(12));
+          o += G.cell(1, 6, 4, 5, (est ? '下記の通り御見積申し上げます。' : '下記の通り請求申し上げます。'), 'l', 'c', 'font-size:' + f(12));
           // 左：金額・工事件名など
           o += G.cell(1, 2, 7, 8, '金　　額', 'c', 'c', 'font-size:' + f(13));
-          o += G.cell(2, 6, 7, 8, '¥' + num(all) + '-', 'c', 'c', 'font-size:' + f(18));
+          o += G.cell(2, 6, 7, 8, (est ? '日勤 ' + num(Number((c.rates || {}).day) || 0) + '円　夜勤 ' + num(Number((c.rates || {}).night) || 0) + '円' : '¥' + num(all) + '-'), 'c', 'c', 'font-size:' + f(18));
           o += G.h(8, 2, 6, INV_LW, INV_SOFT);
           o += G.cell(1, 2, 10, 11, '工事件名', 'c', 'c', 'font-size:' + f(13));
           o += G.cell(2, 7, 10, 11, esc(m.title || ''), 'l', 'c', 'font-size:' + f(14) + ';padding-left:.5em');   // Excelの書式「_ @」で前に半角1つ分あく
@@ -4539,23 +4558,24 @@
           // 右：会社
           o += G.cell(9, 13, 6, 7, esc(INV_CO.licence), 'l', 'b', 'font-size:' + G.fg(12) + ';font-family:var(--goth);font-weight:bold');
           o += G.cell(8, 9, 6, 9, '<img src="' + esc(icon) + '" alt="" onerror="this.style.display=\'none\'" style="width:' + G.pt(21 * XL_INV.sx) + ';height:' + G.pt(21 * XL_INV.sy) + '">', 'c', 'c');
-          o += G.cell(9, 13, 7, 8, esc(BL_OUR_COMPANY), 'l', 'c', 'font-size:' + f(18));
-          o += G.cell(9, 13, 8, 9, esc(INV_CO.reg), 'l', 'b', 'font-size:' + G.fg(11) + ';font-family:var(--goth);font-weight:bold');
-          o += G.cell(8, 9, 9, 10, '〒', 'r', 'c', 'font-size:' + f(11));
-          o += G.cell(9, 13, 9, 10, ' ' + esc(INV_CO.zip), 'l', 'c', 'font-size:' + f(11));
-          o += G.cell(9, 13, 10, 11, esc(INV_CO.addr), 'l', 'c', 'font-size:' + f(11));
-          o += G.cell(9, 10, 11, 12, 'TEL:', 'r', 'c', 'font-size:' + f(11));
-          o += G.cell(11, 12, 11, 12, esc(INV_CO.tel), 'c', 'c', 'font-size:' + f(11));
-          o += G.cell(9, 10, 12, 13, 'FAX:', 'r', 'c', 'font-size:' + f(11));
-          o += G.cell(11, 12, 12, 13, esc(INV_CO.fax), 'c', 'c', 'font-size:' + f(11));
+          o += G.cell(9, 13, 7, 8, esc(BL_OUR_COMPANY), 'l', 'c', 'font-size:' + f(18) + ';font-family:HG正楷書体-PRO,HGS教科書体,serif;font-weight:bold');
+          o += G.cell(9, 13, 8, 9, '<span style="padding-left:1.2em">代表取締役　' + esc(INV_CO.ceo) + '</span>', 'l', 'c', 'font-size:' + f(14) + ';font-family:HG正楷書体-PRO,HGS教科書体,serif;font-weight:bold');
+          o += G.cell(9, 13, 9, 10, esc(INV_CO.reg), 'l', 'b', 'font-size:' + G.fg(11) + ';font-family:var(--goth);font-weight:bold');
+          o += G.cell(8, 9, 10, 11, '〒', 'r', 'c', 'font-size:' + f(11));
+          o += G.cell(9, 13, 10, 11, ' ' + esc(INV_CO.zip), 'l', 'c', 'font-size:' + f(11));
+          o += G.cell(9, 13, 11, 12, esc(INV_CO.addr), 'l', 'c', 'font-size:' + f(11));
+          o += G.cell(9, 10, 12, 13, 'TEL:', 'r', 'c', 'font-size:' + f(11));
+          o += G.cell(11, 12, 12, 13, esc(INV_CO.tel), 'c', 'c', 'font-size:' + f(11));
+          o += G.cell(9, 10, 13, 14, 'FAX:', 'r', 'c', 'font-size:' + f(11));
+          o += G.cell(11, 12, 13, 14, esc(INV_CO.fax), 'c', 'c', 'font-size:' + f(11));
           o += G.cell(9, 10, 14, 15, '銀行名称', 'r', 'c', 'font-size:' + f(12));
           o += G.cell(11, 13, 14, 15, esc(INV_CO.bank), 'l', 'c', 'font-size:' + f(12));
           o += G.cell(9, 10, 15, 16, esc(INV_CO.acType), 'r', 'c', 'font-size:' + f(12));
-          o += G.cell(11, 12, 15, 16, esc(INV_CO.acNo), 'c', 'c', 'font-size:' + f(12));
+          o += G.cell(11, 13, 15, 16, esc(INV_CO.acNo), 'l', 'c', 'font-size:' + f(12));
           o += G.cell(9, 10, 16, 17, '口座名義', 'r', 'c', 'font-size:' + f(12));
           o += G.cell(11, 13, 16, 17, esc(INV_CO.acName), 'l', 'c', 'font-size:' + f(12));
           // 表（19行目＝見出し、20行目から）
-          var T = 18, n = rows.length, E = T + 1 + n;   // E＝小計の行
+          var T = 18, n = Math.max(rows.length, INV_NOTES.length), E = T + 1 + n;   // E＝小計の行
           // 文字と線の間に少しすき間をあける（左の文字は左に、数字は右に .45em）
           var PL = ';padding-left:.45em', PR = ';padding-right:.45em';
           o += G.cell(1, 4, T, T + 1, '名称', 'l', 'c', 'font-size:' + f(14) + PL);
@@ -4567,10 +4587,11 @@
             var R = T + 1 + i;
             o += G.cell(1, 4, R, R + 1, esc(x.name), 'l', 'c', 'font-size:' + f(14) + PL);
             o += G.cell(4, 5, R, R + 1, num(x.unit), 'r', 'c', 'font-size:' + f(14) + PR);
-            o += G.cell(5, 6, R, R + 1, num(x.qty), 'r', 'c', 'font-size:' + f(14) + PR);
+            o += G.cell(5, 6, R, R + 1, (x.qty === '' ? '' : num(x.qty)), 'r', 'c', 'font-size:' + f(14) + PR);
             o += G.cell(6, 7, R, R + 1, num(x.yen), 'r', 'c', 'font-size:' + f(14) + PR);
             o += G.cell(7, 13, R, R + 1, esc(INV_NOTES[i] || ''), 'l', 'c', 'font-size:' + f(12) + PL);
           });
+          for (var ni = rows.length; ni < INV_NOTES.length; ni++) o += G.cell(7, 13, T + 1 + ni, T + 2 + ni, esc(INV_NOTES[ni]), 'l', 'c', 'font-size:' + f(12) + PL);
           o += G.cell(5, 6, E, E + 1, '小計', 'r', 'c', 'font-size:' + f(14) + PR);
           o += G.cell(6, 7, E, E + 1, num(sub), 'r', 'c', 'font-size:' + f(14) + PR);
           o += G.cell(5, 6, E + 1, E + 2, '消費税', 'r', 'c', 'font-size:' + f(14) + PR);
@@ -4583,6 +4604,7 @@
           // 表の線：外枠も中の線も、全部うすい灰色（印刷で濃く出ないように）
           for (var r = T; r <= E; r++) o += G.h(r, 1, 13, INV_LW, INV_SOFT);
           for (var r2 = E + 1; r2 <= E + 3; r2++) o += G.h(r2, 5, 13, INV_LW, INV_SOFT);
+          [E, E + 2, E + 3].forEach(function (rr) { o += G.box(G.X(5), G.Y(rr) - 0.9, G.X(7) - G.X(5), 1.8, 0.6); });
           [1, 4].forEach(function (cc) { o += G.v(cc, T, E, INV_LW, INV_SOFT); });
           [5, 6, 7, 13].forEach(function (cc) { o += G.v(cc, T, E + 3, INV_LW, INV_SOFT); });
           // まわりの二重線（A列の左・N列の右・1行目の上・30行目の下）
