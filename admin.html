@@ -3921,11 +3921,7 @@
       // 見積書：日付（はじめは今日）を確かめてから、印刷の形で出す（2026-12-02）
       Array.prototype.forEach.call(document.querySelectorAll('#blBody button[data-est]'), function (b) {
         b.addEventListener('click', function () {
-          var ci = Number(b.getAttribute('data-est')), t = new Date();
-          var d = prompt('見積書の日付', '令和' + (t.getFullYear() - 2018) + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日');
-          if (d === null) return;
-          EST_DATE = String(d).trim();
-          docView({ title: r.companies[ci].name + '　見積書', mode: 'est', modes: [['est', '見積書']], build: function () { return invBuild([ci], 'est'); } });
+          estOpen(Number(b.getAttribute('data-est')), r);
         });
       });
       Array.prototype.forEach.call(document.querySelectorAll('#blBody button[data-inv]'), function (b) {
@@ -3963,7 +3959,7 @@
     function invSetCo(co) { if (co && typeof co === 'object') Object.keys(INV_CO).forEach(function (k) { if (co[k] != null) INV_CO[k] = String(co[k]); }); }
     var INV_NOTES = ['※残業時間が４時間を超過する場合は当該の日勤・夜勤をご請求申し上げます。',
       '※上番後中止の場合、もしくは前日の連絡がなく中止の場合は半日分の請求', '　 といたします。', '※福利厚生を含む。', '※支払条件　末日締め翌末日払い'];
-    var EST_DATE = '';   // 見積書の日付（「見積書」を押したときに決める）
+    var EST_DATE = '', EST = null;   // 見積書の入力（単価・工事件名など。見積書だけに使う）   // 見積書の日付（「見積書」を押したときに決める）
     // 宛名：「請求書の項目」G列 → 「請求単価」N列 → A列（(株)は株式会社に）
     function invAtena(c, meta) {
       if (meta && meta.atena) return meta.atena;
@@ -4511,6 +4507,40 @@
     }    // 請求書・出面表を印刷する（見えない枠で印刷の画面を出す）
     //  mode：'both' 現場ごとに 請求書（A4横）→ 出面表（A4縦）／'inv' 請求書だけ／'dz' 出面表だけ
     // 請求書・出面表のHTMLを作る（印刷と「画面で見る」の両方で使う）。labels＝1枚ずつの名前
+    // 見積書の入力画面（2026-12-02）：日付・単価（日勤・残業・夜勤・残業・資格）・工事件名・施工場所・工期・工事概要
+    //  はじめは今日の日付、請求単価シートの単価（残業は30分の単価×2＝1時間）、1つ目の現場の工事件名など。変えた内容は見積書だけに使う
+    function estOpen(ci, r) {
+      var c = r.companies[ci], rt = c.rates || {}, m0 = ((invGroups(c, ci)[0] || {}).m) || {}, t = new Date();
+      var F = [['date', '日付', '令和' + (t.getFullYear() - 2018) + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日'],
+        ['day', '日勤の単価（1人）', rt.day || 0], ['otDay', '日勤残業の単価（1時間）', (rt.otDay || 0) * 2],
+        ['night', '夜勤の単価（1人）', rt.night || 0], ['otNight', '夜勤残業の単価（1時間）', (rt.otNight || 0) * 2], ['qual', '2級資格の単価', rt.qual || 0],
+        ['title', '工事件名', m0.title || ''], ['place', '施工場所', m0.place || ''], ['term', '工期', m0.term || ''], ['outline', '工事概要', m0.outline || '交通誘導警備業務']];
+      var yenK = { day: 1, otDay: 1, night: 1, otNight: 1, qual: 1 };
+      var old = $('estDlg'); if (old) old.remove();
+      var ov = document.createElement('div'); ov.id = 'estDlg';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+      ov.innerHTML = '<div style="background:var(--card,#fff);border-radius:14px;width:560px;max-width:100%;max-height:100%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.3)">' +
+        '<div style="background:#0060A0;color:#fff;padding:14px 20px;font-weight:bold;font-size:17px;border-bottom:4px solid #40A040;border-radius:14px 14px 0 0">見積書　' + esc(c.name) + '</div>' +
+        '<div style="padding:14px 20px;display:grid;grid-template-columns:170px 1fr;gap:8px 12px;align-items:center">' +
+        F.map(function (x) {
+          return '<label for="est_' + x[0] + '" style="font-size:14px;color:var(--text2,#556)">' + esc(x[1]) + '</label>' +
+            '<input id="est_' + x[0] + '" value="' + esc(yenK[x[0]] ? Number(x[2]).toLocaleString('ja-JP') : x[2]) + '"' + (yenK[x[0]] ? ' inputmode="numeric" style="text-align:right;' : ' style="') +
+            'padding:7px 10px;border:1px solid var(--line,#cfd8e0);border-radius:8px;font-size:15px;min-width:0">';
+        }).join('') + '</div>' +
+        '<p style="margin:0 20px;font-size:12px;color:var(--text3,#778)">ここで変えた内容は、この見積書だけに使います（請求書・請求単価シートは変わりません）。</p>' +
+        '<div style="padding:14px 20px;display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn" data-estx>やめる</button><button type="button" class="btn main" data-estgo>見積書を作る</button></div></div>';
+      document.body.appendChild(ov);
+      var first = $('est_date'); if (first) first.focus();
+      ov.addEventListener('click', function (e) {
+        if (e.target === ov || e.target.closest('[data-estx]')) { ov.remove(); return; }
+        if (!e.target.closest('[data-estgo]')) return;
+        var v = {};
+        F.forEach(function (x) { var t2 = $('est_' + x[0]).value.trim(); v[x[0]] = yenK[x[0]] ? (Number(t2.replace(/[,，\s円]/g, '').replace(/[０-９]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0xFEE0); })) || 0) : t2; });
+        EST = v; EST_DATE = v.date; ov.remove();
+        docView({ title: c.name + '　見積書', mode: 'est', modes: [['est', '見積書']], build: function () { return invBuild([ci], 'est'); } });
+      });
+      ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') ov.remove(); });
+    }
     function invBuild(cis, mode) {
       mode = mode || 'both';
       var num = function (n) { return n === 0 ? '0' : (Math.round(n * 100) / 100).toLocaleString('ja-JP'); };
@@ -4523,8 +4553,9 @@
           var s = gp.s, m = gp.m, rows = invRows(c, s);
           // 見積書の表：日勤・日勤残業(1時間)・夜勤・夜勤残業(1時間)・2級資格。単価は請求単価シート（残業は30分の単価×2）。数量は空欄、金額は0
           if (est) {
-            var rt = c.rates || {};
-            rows = [['日勤(1人毎)', rt.day], ['日勤残業(1時間毎)', (rt.otDay || 0) * 2], ['夜勤(1人毎)', rt.night], ['夜勤残業(1時間毎)', (rt.otNight || 0) * 2], ['2級資格', rt.qual]]
+            var rt = EST || {};
+            m = Object.assign({}, m, { title: rt.title, place: rt.place, term: rt.term, outline: rt.outline });
+            rows = [['日勤(1人毎)', rt.day], ['日勤残業(1時間毎)', rt.otDay], ['夜勤(1人毎)', rt.night], ['夜勤残業(1時間毎)', rt.otNight], ['2級資格', rt.qual]]
               .map(function (x) { return { name: x[0], unit: Number(x[1]) || 0, qty: '', yen: 0 }; });
           }
           if (mode === 'dz') { pages += dzPage(c, s, m); labels.push(c.name + '｜' + s.name + '｜出面表'); return; }
@@ -4541,7 +4572,7 @@
           o += G.cell(1, 6, 4, 5, (est ? '下記の通り御見積申し上げます。' : '下記の通り請求申し上げます。'), 'l', 'c', 'font-size:' + f(12));
           // 左：金額・工事件名など
           o += G.cell(1, 2, 7, 8, '金　　額', 'c', 'c', 'font-size:' + f(13));
-          o += G.cell(2, 6, 7, 8, (est ? '日勤 ' + num(Number((c.rates || {}).day) || 0) + '円　夜勤 ' + num(Number((c.rates || {}).night) || 0) + '円' : '¥' + num(all) + '-'), 'c', 'c', 'font-size:' + f(18));
+          o += G.cell(2, 6, 7, 8, (est ? '日勤 ' + num(Number((EST || {}).day) || 0) + '円　夜勤 ' + num(Number((EST || {}).night) || 0) + '円' : '¥' + num(all) + '-'), 'c', 'c', 'font-size:' + f(18));
           o += G.h(8, 2, 6, INV_LW, INV_SOFT);
           o += G.cell(1, 2, 10, 11, '工事件名', 'c', 'c', 'font-size:' + f(13));
           o += G.cell(2, 7, 10, 11, esc(m.title || ''), 'l', 'c', 'font-size:' + f(14) + ';padding-left:.5em');   // Excelの書式「_ @」で前に半角1つ分あく
@@ -4553,7 +4584,7 @@
           o += G.cell(2, 5, 14, 15, esc(m.term || ''), 'l', 'c', 'font-size:' + f(14) + ';padding-left:.5em');
           o += G.h(15, 2, 5, INV_LW, INV_SOFT);
           o += G.cell(1, 2, 16, 17, '工事概要', 'c', 'c', 'font-size:' + f(13));
-          o += G.cell(2, 3, 16, 17, esc(m.outline || ''), 'c', 'c', 'font-size:' + f(14) + ';padding-left:.2em');
+          o += G.cell(2, 5, 16, 17, esc(m.outline || ''), 'l', 'c', 'font-size:' + f(14) + ';padding-left:.5em');   // 長い工事概要（交通誘導警備業務など）も、ほかの行と同じく左から（2026-12-02）
           o += G.h(17, 2, 5, INV_LW, INV_SOFT);
           // 右：会社
           o += G.cell(9, 13, 6, 7, esc(INV_CO.licence), 'l', 'b', 'font-size:' + G.fg(12) + ';font-family:var(--goth);font-weight:bold');
