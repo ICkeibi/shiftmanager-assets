@@ -1948,10 +1948,10 @@
         '<script>(function(){var ps=document.querySelectorAll(".page"),b=document.body,fs=13;' +
         'var mm=function(){var h=0;Array.prototype.forEach.call(ps,function(p){h=Math.max(h,p.scrollHeight);});return h*25.4/96;};b.style.fontSize=fs+"pt";' +
         'while(mm()>286&&fs>6){fs-=0.25;b.style.fontSize=fs+"pt";}' +
-        // 名前の欄に入らない長い名前（例：池間　雄也(池)）は、その名前だけ字を小さくして全部見せる
+        // 名前の欄に入らない長い名前（例：中野　誠二（池)）は、字の高さはそのままで、横だけ細くして全部見せる（2026-12-10）
         'Array.prototype.forEach.call(document.querySelectorAll(".nmt"),function(s){var td=s.parentNode,cs=getComputedStyle(td),' +
-        'w=td.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);' +
-        'if(s.scrollWidth>w)s.style.fontSize=Math.max(45,Math.floor(w/s.scrollWidth*100)-1)+"%";});})();<\/script>' +
+        'w=td.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),sw=s.getBoundingClientRect().width;' +
+        'if(sw>w){s.style.transformOrigin="left center";s.style.transform="scaleX("+Math.max(0.45,(w-1)/sw).toFixed(3)+")";}});})();<\/script>' +
         '</body></html>';
       if (view) {
         var lbs = []; for (var q = 0; q < pages; q++) lbs.push('隊員出勤表｜No. ' + (q + 1) + '/' + pages);
