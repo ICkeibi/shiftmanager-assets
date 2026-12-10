@@ -1900,7 +1900,8 @@
         if (p.sec) return '<td class="nm sec">' + esc(p.sec) + '</td>' + PL_COLS.map(function () { return '<td class="n"></td>'; }).join('');
         if (p.total) return '<td class="nm tot">合計</td>' + PL_COLS.map(function (c) { return cell(p, c).replace('class="n"', 'class="n t"'); }).join('');
         var nm = /他社/.test(p.full) || !p.full ? p.name : p.full;
-        return '<td class="nm' + (p.full ? '' : ' nomap') + '">' + esc(nm) + '</td>' + PL_COLS.map(function (c) { return cell(p, c); }).join('');
+        // 名前は span に入れて、長くて入らない名前だけ下の script で字を小さくする（2026-12-10）
+        return '<td class="nm' + (p.full ? '' : ' nomap') + '"><span class="nmt">' + esc(nm) + '</span></td>' + PL_COLS.map(function (c) { return cell(p, c); }).join('');
       };
       // 左右で 50% ずつ（氏名 12.6%・数 4.2%・残業と遅刻 6.1%）
       var colg = '<col style="width:12.6%">' + PL_COLS.map(function (c) { return '<col style="width:' + (c.wide ? 6.1 : 4.2) + '%">'; }).join('');
@@ -1941,11 +1942,16 @@
         'td.nm.tot { text-align: center; } td.nm.tot, td.n.t { background: #40A040 !important; color: #fff; border-color: #40A040; }' +
         'tr.totrow td { border-top: 1.5px solid #0060A0; }' +
         'td.n.t { white-space: normal; line-height: 1.05; }' +
+        '.nmt { display: inline-block; white-space: nowrap; }' +
         '</style></head><body>' + body +
         // 印刷の幅（194mm）で測って、1枚の高さが A4 の印刷範囲（約281mm）に収まるまで文字を小さくする
         '<script>(function(){var ps=document.querySelectorAll(".page"),b=document.body,fs=13;' +
         'var mm=function(){var h=0;Array.prototype.forEach.call(ps,function(p){h=Math.max(h,p.scrollHeight);});return h*25.4/96;};b.style.fontSize=fs+"pt";' +
-        'while(mm()>286&&fs>6){fs-=0.25;b.style.fontSize=fs+"pt";}})();<\/script>' +
+        'while(mm()>286&&fs>6){fs-=0.25;b.style.fontSize=fs+"pt";}' +
+        // 名前の欄に入らない長い名前（例：池間　雄也(池)）は、その名前だけ字を小さくして全部見せる
+        'Array.prototype.forEach.call(document.querySelectorAll(".nmt"),function(s){var td=s.parentNode,cs=getComputedStyle(td),' +
+        'w=td.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);' +
+        'if(s.scrollWidth>w)s.style.fontSize=Math.max(45,Math.floor(w/s.scrollWidth*100)-1)+"%";});})();<\/script>' +
         '</body></html>';
       if (view) {
         var lbs = []; for (var q = 0; q < pages; q++) lbs.push('隊員出勤表｜No. ' + (q + 1) + '/' + pages);
