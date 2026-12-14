@@ -380,6 +380,8 @@
     details.kifin[open] > summary::before { content: '▼ '; }
     details.kifin > summary:hover { background: var(--primary); color: #fff; }
     details.kifin > summary .hint { font-weight: normal; margin-left: 6px; opacity: .8; }
+    details.kifin > summary .hint-o, details.kifin[open] > summary .hint-c { display: none; }
+    details.kifin[open] > summary .hint-o { display: inline; }
     table.ki tr.kigrp td { background: var(--bg); border-top: 2px solid var(--line); padding-top: 6px; }
     table.ki .doneby { color: var(--ok); font-size: 12px; }
     .bar2 { height: 8px; background: var(--line); border-radius: 4px; margin-top: 6px; overflow: hidden; }
@@ -2237,7 +2239,7 @@
       return '<div class="ok" style="margin-top:6px">' + esc(c.sheet) + '：<b>' + c.rows.length + '人</b>。返す人 <b>' + c.nBack + '人・' + nkYen(c.back) + '</b>　' +
         '追加で引く人 <b>' + c.nMore + '人・' + nkYen(c.more) + '</b>' +
         (c.errors ? '　<b style="color:#c5221f">メモ（確認が要る人）' + c.errors + '人</b>' : '') + '</div>' +
-        '<details style="margin-top:6px"' + (c.errors ? ' open' : '') + '><summary>1人ずつ（' + c.rows.length + '人）</summary>' +
+        '<details class="kifin"' + (c.errors ? ' open' : '') + '><summary>1人ずつ見る（' + c.rows.length + '人）<span class="hint hint-c">押すと開きます</span><span class="hint hint-o">押すと閉じます</span></summary>' +
         issueTable(c.rows.map(function (x) { return [x.name, nkYen(x.withheld), x.tax === '' ? '' : nkYen(x.tax), (x.diff > 0 ? '+' : '') + nkYen(x.diff), x.memo]; }),
           ['氏名', '毎月引いた所得税', '年税額', '過不足（＋返す／－引く）', 'メモ']) + '</details>';
     }
@@ -2340,7 +2342,7 @@
           '中身を確認した人 <b>' + c.checked + '人</b>' + (c.outside ? '　（対象外：退職・乙欄・日雇い ' + c.outside + '人）' : '') +
           (c.noAdjust && c.noAdjust.length ? '　（前職票がもらえず本人が確定申告 ' + c.noAdjust.length + '人：' + esc(c.noAdjust.join('、')) + '）' : '') +
           '　（チェック表は' + esc(c.label) + 'の勤怠管理表にあります）</div>' +
-          (c.missing.length ? '<details style="margin-top:6px" open><summary>まだ出していない人（' + c.missing.length + '人）</summary>' +
+          (c.missing.length ? '<details class="kifin" open><summary>まだ出していない人（' + c.missing.length + '人）<span class="hint hint-c">押すと開きます</span><span class="hint hint-o">押すと閉じます</span></summary>' +
             issueTable(c.missing.map(function (m) { return [m.name, m.need, m.memo]; }), ['氏名', 'まだの書類', 'メモ']) + '</details>' : '') +
           (c.unchecked.length ? '<div class="note" style="margin-top:6px">①②は出たが、中身をまだ確認していない人：' + esc(c.unchecked.join('、')) + '</div>' : '');
       }
@@ -2638,7 +2640,7 @@
       ['<書面>行政提出資料の作成', '給与支払報告書（総括表）を市区町村へ、法定調書合計表を税務署へ。2月1日（月）まで']
     ];
     function yyPanelHtml() {
-      var flow = '<details' + (YY.data ? '' : ' open') + '><summary><b>弥生での流れ</b>（手続き → 令和' + ((NK.data ? NK.data.year : 2026) - 2018) + '年分 年末調整手続き → やることリスト）</summary><table>' +
+      var flow = '<details class="kifin"' + (YY.data ? '' : ' open') + '><summary><b>弥生での流れ</b>（手続き → 令和' + ((NK.data ? NK.data.year : 2026) - 2018) + '年分 年末調整手続き → やることリスト）<span class="hint hint-c">押すと開きます</span><span class="hint hint-o">押すと閉じます</span></summary><table>' +
         YY_FLOW.map(function (f, i) { return '<tr><td style="width:24px">' + (i + 1) + '</td><td style="white-space:nowrap;width:230px"><b>' + esc(f[0]) + '</b></td><td>' + esc(f[1]) + '</td></tr>'; }).join('') +
         '</table><div class="note" style="margin-top:4px">弥生には、扶養や保険料をCSVで取り込む方法がありません（従業員情報のCSVで入るのは前職・障害者・寡婦などだけ）。なので申告書の中身は手で入れます。入れる数字は、この画面の「申告書の中身を入れる」で入れた数字と同じです。</div></details>';
       return '<div class="panel"><div class="ph"><span class="pi"><span class="dot"></span>弥生給与Nextに入れる（源泉徴収票）</span>' +
@@ -2832,7 +2834,7 @@
           (missing.length ? '　弥生のCSVにいない年末調整の人：' + esc(missing.join('、')) : '') +
           (unknown.length ? '　こちらにいない人：' + esc(unknown.join('、')) : '') + '</div>' +
         '<table><tr>' + th.map(function (h) { return '<td style="color:var(--text2)">' + h + '</td>'; }).join('') + '</tr>' + out.join('') + '</table>' +
-        '<details style="margin-top:6px"><summary>使った弥生の列（見出しが違うときは知らせてください）</summary><div class="note">' + esc(used.join('　／　')) + '</div></details>' +
+        '<details class="kifin"><summary>使った弥生の列（見出しが違うときは知らせてください）<span class="hint hint-c">押すと開きます</span><span class="hint hint-o">押すと閉じます</span></summary><div class="note">' + esc(used.join('　／　')) + '</div></details>' +
         '<div class="note" style="margin-top:4px">— は、弥生のCSVにその列がない（またはこちらで計算していない）ところです。支払金額・社会保険料・所得税は、前職分を含めても含めなくても合っていれば ○ にしています。</div>';
     }
 
