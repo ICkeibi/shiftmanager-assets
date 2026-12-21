@@ -4465,7 +4465,7 @@
           // ただし、まとめた現場（都内各所など）で日によって場所がちがうときは、その日の場所を Excel と同じく「区＋町」で出す
           //  昼と夜があるときは「昼の場所／夜の場所」で、夜は青
           if (manyPlaces && (dn || nn) && (x.td || x.tn)) {
-            // 入らないときは ①区を省く（例：墨田区京島 → 京島）②それでも入らなければ2行（昼／夜） ③最後に少しだけ小さく
+            // 入らないときは ①字を小さくする（75%まで）②区を省く（例：墨田区京島 → 京島）③それでも入らなければ2行（昼／夜）
             var noKu = function (a) { return (a || []).map(function (p) { return String(p).replace(/^.*[区市](?=.)/, ''); }); };
             var blue = function (t) { return '<span style="color:' + BLUE + '">' + esc(t) + '</span>'; };
             var one = function (dA, nA) {
@@ -4473,7 +4473,8 @@
               return { txt: pd && pn ? pd + '/' + pn : pd || pn, html: pd && pn ? esc(pd) + '/' + blue(pn) : pn ? blue(pn) : esc(pd) };
             };
             var full = one(x.td || [], x.tn || []), short = one(noKu(x.td), noKu(x.tn)), chosen = null;
-            if (fit(full.txt, 14, 2) >= 14) chosen = full;
+            // 区まで入れた形が、字を小さくして（元の大きさの75%まで）1行に入るなら、区を省かない（2026-12-21 ユーザー決定。例：江戸川区東小松川）
+            if (fit(full.txt, 14, 2) >= 14 * 0.75) chosen = full;
             else if (fit(short.txt, 14, 2) >= 11) chosen = short;   // 区を省いて1行に入るなら、少し小さくしても1行のまま（2行にしない）
             if (chosen) out += G.cell(2, 3, R, R + 1, chosen.html, 'c', 'c', 'font-size:' + f(fit(chosen.txt, 14, 2)) + ';white-space:nowrap');
             else {
